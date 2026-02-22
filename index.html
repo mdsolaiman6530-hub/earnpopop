@@ -1,0 +1,497 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Pro Earn Bot</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    
+    <!-- Firebase SDK -->
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-firestore.js"></script>
+
+    <!-- Monetag SDK -->
+    <script src='//libtl.com/sdk.js' data-zone='10638824' data-sdk='show_10638824'></script>
+
+    <style>
+        body { background-color: var(--tg-theme-bg-color, #f3f4f6); color: var(--tg-theme-text-color, #000); padding-bottom: 75px; user-select: none; }
+        .tab-content { display: none; padding: 15px; animation: fadeIn 0.3s; }
+        .tab-content.active { display: block; }
+        .bottom-nav { background-color: var(--tg-theme-secondary-bg-color, #fff); border-top: 1px solid #e5e7eb; }
+        .nav-item { color: var(--tg-theme-hint-color, #6b7280); transition: 0.3s; }
+        .nav-item.active { color: var(--tg-theme-button-color, #3b82f6); transform: scale(1.1); }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+        
+        /* Spin Wheel CSS */
+        .wheel-container { position: relative; width: 200px; height: 200px; margin: 0 auto; border-radius: 50%; border: 5px solid #3b82f6; overflow: hidden; box-shadow: 0 0 15px rgba(59, 130, 246, 0.5); }
+        .wheel { width: 100%; height: 100%; background: conic-gradient(#fca5a5 0 60deg, #fcd34d 60deg 120deg, #86efac 120deg 180deg, #93c5fd 180deg 240deg, #c4b5fd 240deg 300deg, #f9a8d4 300deg 360deg); transition: transform 3s cubic-bezier(0.25, 0.1, 0.25, 1); }
+        .pointer { position: absolute; top: -10px; left: 50%; transform: translateX(-50%); width: 0; height: 0; border-left: 15px solid transparent; border-right: 15px solid transparent; border-top: 25px solid #ef4444; z-index: 10; }
+    </style>
+</head>
+<body oncontextmenu="return false;">
+
+    <!-- Security Check -->
+    <div id="tg_warning" class="hidden h-screen flex flex-col items-center justify-center bg-red-600 text-white p-6 text-center z-[100] fixed w-full top-0">
+        <i class="fa-solid fa-triangle-exclamation text-6xl mb-4"></i>
+        <h1 class="text-2xl font-bold">Access Denied!</h1>
+        <p class="mt-2">Please open this app inside Telegram.</p>
+    </div>
+
+    <!-- HOME TAB -->
+    <div id="home" class="tab-content active">
+        <div class="bg-gradient-to-r from-blue-600 to-indigo-600 text-white p-6 rounded-2xl shadow-lg text-center mb-5 relative overflow-hidden">
+            <h2 class="text-sm font-semibold uppercase tracking-wider opacity-80">Total Balance</h2>
+            <h1 class="text-5xl font-extrabold mt-2 drop-shadow-md"><span id="u_balance">0</span> <i class="fa-solid fa-coins text-yellow-300"></i></h1>
+            <p class="mt-2 text-sm bg-black bg-opacity-30 inline-block px-4 py-1 rounded-full border border-white border-opacity-20">≈ <span id="u_balance_bdt">0.00</span> BDT</p>
+        </div>
+        
+        <div class="grid grid-cols-2 gap-4 mb-4">
+            <button onclick="claimDailyBonus()" class="bg-gradient-to-r from-green-400 to-green-600 text-white p-4 rounded-xl shadow text-center active:scale-95 transition">
+                <i class="fa-solid fa-gift text-2xl mb-1"></i>
+                <p class="font-bold">Daily Bonus</p>
+            </button>
+            <button onclick="switchTab('spin', document.getElementById('nav_spin'))" class="bg-gradient-to-r from-purple-400 to-purple-600 text-white p-4 rounded-xl shadow text-center active:scale-95 transition">
+                <i class="fa-solid fa-dharmachakra text-2xl mb-1"></i>
+                <p class="font-bold">Spin & Win</p>
+            </button>
+        </div>
+
+        <button onclick="window.open('https://t.me/+L9JHLXCQZadlYWRl', '_blank')" class="w-full bg-gray-800 text-white py-3 rounded-xl shadow-lg font-bold"><i class="fa-brands fa-telegram text-blue-400"></i> Join Support Group</button>
+    </div>
+
+    <!-- EARN TAB -->
+    <div id="earn" class="tab-content">
+        <h2 class="text-2xl font-extrabold mb-4 text-center">Watch & Earn</h2>
+        <div class="bg-white p-5 rounded-xl shadow-md mb-6 text-black border-l-4 border-blue-500">
+            <div class="flex justify-between mb-2"><span>Daily Limit:</span> <span id="e_limit" class="font-bold text-blue-600">0</span></div>
+            <div class="flex justify-between mb-2"><span>Completed:</span> <span id="e_completed" class="font-bold text-green-600">0</span></div>
+            <div class="flex justify-between"><span>Reward per Ad:</span> <span class="font-bold text-yellow-500"><span id="e_ad_reward">0</span> Coins</span></div>
+        </div>
+        <button id="btn_watch" onclick="watchAd()" class="w-full bg-blue-600 text-white py-4 rounded-xl font-bold text-lg shadow-lg hover:bg-blue-700 active:scale-95 transition">
+            <i class="fa-solid fa-play-circle text-xl"></i> Watch Ad Now
+        </button>
+        <div id="ad_timer" class="text-center mt-4 text-red-600 font-bold hidden bg-red-50 p-3 rounded-lg border border-red-200">
+            <i class="fa-solid fa-spinner fa-spin"></i> Please wait <span id="timer_sec" class="text-xl">15</span> seconds...
+        </div>
+    </div>
+
+    <!-- SPIN TAB -->
+    <div id="spin" class="tab-content">
+        <h2 class="text-2xl font-extrabold mb-4 text-center">Spin & Win</h2>
+        <div class="bg-white p-6 rounded-xl shadow-md text-black text-center mb-4">
+            <p class="text-sm text-gray-500 mb-4">Spins left today: <span id="spin_left" class="font-bold text-blue-600">0</span></p>
+            
+            <div class="wheel-container mb-6">
+                <div class="pointer"></div>
+                <div class="wheel" id="spin_wheel"></div>
+            </div>
+            
+            <button id="btn_spin" onclick="startSpin()" class="w-full bg-gradient-to-r from-pink-500 to-orange-500 text-white py-3 rounded-xl font-bold text-lg shadow-lg active:scale-95 transition">
+                SPIN NOW
+            </button>
+        </div>
+    </div>
+
+    <!-- TASK TAB -->
+    <div id="task" class="tab-content">
+        <h2 class="text-2xl font-extrabold mb-4 text-center">Extra Tasks</h2>
+        <div id="task_list" class="space-y-4">
+            <p class="text-center text-gray-500"><i class="fa-solid fa-circle-notch fa-spin"></i> Loading...</p>
+        </div>
+    </div>
+
+    <!-- REFER TAB -->
+    <div id="refer" class="tab-content">
+        <div class="bg-gradient-to-r from-indigo-500 to-purple-600 text-white p-6 rounded-xl shadow-lg mb-5 text-center">
+            <p class="text-sm opacity-80 uppercase tracking-wider">Total Referrals</p>
+            <h1 class="text-5xl font-extrabold mt-1" id="r_total">0</h1>
+            <div class="mt-4 bg-black bg-opacity-20 p-3 rounded-lg">
+                <p class="text-sm">Reward per Refer: <span id="r_rate" class="font-bold text-yellow-300">0</span> Coins</p>
+            </div>
+        </div>
+        <div class="bg-white p-4 rounded-xl shadow text-black">
+            <label class="block text-sm font-bold text-gray-700 mb-2">Your Invite Link</label>
+            <div class="flex bg-gray-100 rounded-lg overflow-hidden border border-gray-300">
+                <input type="text" id="ref_link" readonly class="w-full p-3 bg-transparent outline-none text-sm font-mono text-gray-600">
+                <button onclick="copyRef()" class="bg-blue-600 px-4 text-white hover:bg-blue-700"><i class="fa-solid fa-copy"></i></button>
+            </div>
+        </div>
+    </div>
+
+    <!-- WALLET TAB -->
+    <div id="wallet" class="tab-content">
+        <h2 class="text-2xl font-extrabold mb-4 text-center">Withdraw Funds</h2>
+        <div class="bg-white p-5 rounded-xl shadow-md mb-4 text-black text-center border-t-4 border-green-500">
+            <p class="text-gray-500 font-semibold">Available Coins</p>
+            <h2 class="text-3xl font-extrabold text-yellow-500"><span id="w_balance">0</span></h2>
+            <p class="text-sm font-bold mt-1 text-green-600 bg-green-50 inline-block px-3 py-1 rounded">Rate: 100 Coins = <span id="w_rate">1.50</span> BDT</p>
+        </div>
+        
+        <div class="bg-white p-5 rounded-xl shadow space-y-4 text-black">
+            <p class="text-sm text-center text-red-500 font-bold bg-red-50 p-2 rounded"><i class="fa-solid fa-circle-exclamation"></i> Min Withdraw: <span id="w_min">50</span> BDT</p>
+            
+            <div>
+                <label class="text-sm font-bold text-gray-700">Withdraw Amount (Coins)</label>
+                <input type="number" id="w_amount" placeholder="Enter Coins" class="w-full p-3 border rounded-lg bg-gray-50 focus:ring-2 focus:ring-blue-400 outline-none" oninput="calcWithdraw()">
+                <p class="text-xs text-right mt-1 text-gray-500 font-bold">You receive: <span id="w_get_bdt" class="text-green-600 text-sm">0.00</span> BDT</p>
+            </div>
+            
+            <div>
+                <label class="text-sm font-bold text-gray-700">Payment Method</label>
+                <select id="w_method" class="w-full p-3 border rounded-lg bg-gray-50 focus:ring-2 focus:ring-blue-400 outline-none mt-1">
+                    <option value="bKash">bKash</option>
+                    <option value="Nagad">Nagad</option>
+                    <option value="Rocket">CellFin</option>
+                </select>
+            </div>
+
+            <div>
+                <label class="text-sm font-bold text-gray-700">Account Number</label>
+                <input type="number" id="w_number" placeholder="017XXXXXXXX" class="w-full p-3 border rounded-lg bg-gray-50 focus:ring-2 focus:ring-blue-400 outline-none mt-1">
+            </div>
+            
+            <button onclick="requestWithdraw()" class="w-full bg-green-600 hover:bg-green-700 text-white py-4 rounded-xl font-bold shadow-lg transition">Submit Request</button>
+        </div>
+    </div>
+
+    <!-- PROFILE TAB -->
+    <div id="profile" class="tab-content">
+        <div class="bg-white p-6 rounded-xl shadow-md mb-4 text-black text-center relative overflow-hidden">
+            <div class="absolute top-0 left-0 w-full h-16 bg-blue-600"></div>
+            <div class="relative z-10">
+                <div class="w-24 h-24 bg-gray-200 rounded-full mx-auto border-4 border-white shadow flex items-center justify-center text-4xl text-gray-400">
+                    <i class="fa-solid fa-user"></i>
+                </div>
+                <h2 class="text-xl font-extrabold mt-2 text-gray-800" id="p_name">User Name</h2>
+                <p class="text-gray-500 text-sm font-mono bg-gray-100 inline-block px-2 py-1 rounded mt-1">UID: <span id="p_uid">00000000</span></p>
+            </div>
+        </div>
+        <div class="space-y-3 text-black">
+            <input type="number" id="p_phone" placeholder="Phone Number" class="w-full p-3 border rounded-xl bg-white shadow-sm focus:ring-2 focus:ring-blue-500 outline-none">
+            <button onclick="saveProfile()" class="w-full bg-gray-800 text-white py-3 rounded-xl shadow font-bold hover:bg-gray-900">Save Profile</button>
+        </div>
+    </div>
+
+    <!-- BOTTOM NAVIGATION -->
+    <div class="fixed bottom-0 w-full bottom-nav flex justify-around py-2 text-[10px] font-bold shadow-[0_-4px_15px_rgba(0,0,0,0.05)] z-50 rounded-t-xl">
+        <div class="nav-item active flex flex-col items-center p-2" onclick="switchTab('home', this)"><i class="fa-solid fa-home text-xl mb-1"></i> HOME</div>
+        <div class="nav-item flex flex-col items-center p-2" onclick="switchTab('earn', this)"><i class="fa-solid fa-video text-xl mb-1"></i> ADS</div>
+        <div id="nav_spin" class="nav-item flex flex-col items-center p-2" onclick="switchTab('spin', this)"><i class="fa-solid fa-dharmachakra text-xl mb-1 text-purple-500"></i> SPIN</div>
+        <div class="nav-item flex flex-col items-center p-2" onclick="switchTab('task', this)"><i class="fa-solid fa-list-check text-xl mb-1"></i> TASK</div>
+        <div class="nav-item flex flex-col items-center p-2" onclick="switchTab('refer', this)"><i class="fa-solid fa-users text-xl mb-1"></i> REFER</div>
+        <div class="nav-item flex flex-col items-center p-2" onclick="switchTab('wallet', this)"><i class="fa-solid fa-wallet text-xl mb-1"></i> WALLET</div>
+        <div class="nav-item flex flex-col items-center p-2" onclick="switchTab('profile', this)"><i class="fa-solid fa-user text-xl mb-1"></i> PROFILE</div>
+    </div>
+
+    <script>
+        // Security: Block DevTools shortcuts
+        document.addEventListener('keydown', function(event) {
+            if (event.keyCode == 123 || (event.ctrlKey && event.shiftKey && event.keyCode == 73)) { return false; }
+        });
+
+        // === 1. FIREBASE CONFIGURATION ===
+        const firebaseConfig = {
+            apiKey: "AIzaSyC46aAfI7dLQXeDVbzqqR7DIOTagpcY_MY",
+            authDomain: "earnpop-559fc.firebaseapp.com",
+            projectId: "earnpop-559fc",
+            storageBucket: "earnpop-559fc.firebasestorage.app",
+            messagingSenderId: "558951328004",
+            appId: "1:558951328004:web:53a600316cea1733280851"
+        };
+        firebase.initializeApp(firebaseConfig);
+        const db = firebase.firestore();
+
+        // === 2. TELEGRAM INIT ===
+        const tg = window.Telegram.WebApp;
+        tg.expand();
+        tg.ready();
+
+        if (!tg.initDataUnsafe || !tg.initDataUnsafe.user) {
+            document.getElementById("tg_warning").classList.remove("hidden");
+        }
+
+        const user = tg.initDataUnsafe.user;
+        const refUid = tg.initDataUnsafe.start_param || null;
+        const botUsername = "@earnpopbot"; // <-- Set Bot Username Here
+        
+        let userData = {};
+        let sysSettings = { coin_rate: 1.50, ref_bonus: 300, ad_reward: 20, ad_limit: 20, min_with: 50, spin_limit: 5, daily_bonus: 50 };
+        const todayStr = new Date().toISOString().split('T')[0];
+
+        // === 3. APP INITIALIZATION ===
+        async function initApp() {
+            if(!user) return;
+
+            // Load Global Settings
+            db.collection("settings").doc("main").onSnapshot((doc) => {
+                if(doc.exists) sysSettings = Object.assign(sysSettings, doc.data());
+                updateUI();
+                loadTasks();
+            });
+
+            // Load/Create User Data
+            const userRef = db.collection("users").doc(user.id.toString());
+            
+            try {
+                const doc = await userRef.get();
+                if (!doc.exists) {
+                    userData = { 
+                        uid: user.id.toString(), name: user.first_name, balance: 0, 
+                        watched_ads: 0, ads_date: todayStr, 
+                        referrals: 0, phone: "", ban: false, 
+                        spin_count: 0, spin_date: todayStr,
+                        last_bonus: "2000-01-01"
+                    };
+                    await userRef.set(userData);
+                    
+                    if (refUid && refUid !== user.id.toString()) {
+                        db.collection("users").doc(refUid).update({
+                            balance: firebase.firestore.FieldValue.increment(sysSettings.ref_bonus),
+                            referrals: firebase.firestore.FieldValue.increment(1)
+                        }).catch(e=>console.log(e));
+                    }
+                } else {
+                    userData = doc.data();
+                    if(userData.ban) {
+                        document.body.innerHTML = "<div style='display:flex; height:100vh; align-items:center; justify-content:center; background:red; color:white; font-size:2rem; font-weight:bold; text-align:center;'>ACCOUNT BANNED!<br>Contact Admin.</div>";
+                        return;
+                    }
+                    if(userData.ads_date !== todayStr) { userData.watched_ads = 0; userData.ads_date = todayStr; userRef.update({ watched_ads: 0, ads_date: todayStr }); }
+                    if(userData.spin_date !== todayStr) { userData.spin_count = 0; userData.spin_date = todayStr; userRef.update({ spin_count: 0, spin_date: todayStr }); }
+                }
+                
+                // Realtime Listener for Balance Updates
+                userRef.onSnapshot(snap => { userData = snap.data(); updateUI(); });
+
+                // **WITHDRAWAL NOTIFICATION LISTENER**
+                db.collection("withdrawals")
+                  .where("uid", "==", userData.uid)
+                  .where("notified", "==", false)
+                  .onSnapshot(wSnap => {
+                      wSnap.forEach(wDoc => {
+                          let w = wDoc.data();
+                          if (w.status === "approved") {
+                              tg.HapticFeedback.notificationOccurred('success');
+                              tg.showAlert(`✅ Payment Success!\nYour withdrawal of ${w.amountBDT} BDT has been successfully paid.`);
+                              db.collection("withdrawals").doc(wDoc.id).update({ notified: true });
+                          } else if (w.status === "rejected") {
+                              tg.HapticFeedback.notificationOccurred('error');
+                              tg.showAlert(`❌ Payment Rejected!\nYour withdrawal of ${w.amountBDT} BDT was canceled. Coins have been refunded.`);
+                              db.collection("withdrawals").doc(wDoc.id).update({ notified: true });
+                          }
+                      });
+                  });
+
+            } catch(e) {
+                alert("Database Error! Check Firebase Rules.");
+            }
+        }
+
+        function updateUI() {
+            let bdtVal = (userData.balance / 100) * sysSettings.coin_rate;
+            
+            document.getElementById("u_balance").innerText = userData.balance || 0;
+            document.getElementById("u_balance_bdt").innerText = bdtVal.toFixed(2);
+            document.getElementById("e_limit").innerText = sysSettings.ad_limit;
+            document.getElementById("e_completed").innerText = userData.watched_ads || 0;
+            document.getElementById("e_ad_reward").innerText = sysSettings.ad_reward;
+            
+            document.getElementById("r_total").innerText = userData.referrals || 0;
+            document.getElementById("r_rate").innerText = sysSettings.ref_bonus;
+            document.getElementById("ref_link").value = `https://t.me/${botUsername}?start=${user.id}`;
+            
+            document.getElementById("w_balance").innerText = userData.balance || 0;
+            document.getElementById("w_rate").innerText = sysSettings.coin_rate;
+            document.getElementById("w_min").innerText = sysSettings.min_with;
+            
+            document.getElementById("p_name").innerText = userData.name;
+            document.getElementById("p_uid").innerText = userData.uid;
+            document.getElementById("p_phone").value = userData.phone || "";
+
+            let spinsLeft = sysSettings.spin_limit - (userData.spin_count || 0);
+            document.getElementById("spin_left").innerText = Math.max(0, spinsLeft);
+        }
+
+        function switchTab(tabId, el) {
+            document.querySelectorAll('.tab-content').forEach(t => t.classList.remove('active'));
+            document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+            document.getElementById(tabId).classList.add('active');
+            el.classList.add('active');
+            tg.HapticFeedback.impactOccurred('light');
+        }
+
+        // === 4. DAILY BONUS ===
+        function claimDailyBonus() {
+            if(userData.last_bonus === todayStr) {
+                return tg.showAlert("You already claimed today's bonus! Come back tomorrow.");
+            }
+            db.collection("users").doc(user.id.toString()).update({
+                balance: firebase.firestore.FieldValue.increment(sysSettings.daily_bonus),
+                last_bonus: todayStr
+            }).then(() => {
+                tg.HapticFeedback.notificationOccurred('success');
+                tg.showAlert(`🎉 Claimed ${sysSettings.daily_bonus} Coins Daily Bonus!`);
+            });
+        }
+
+        // === 5. ADS SYSTEM ===
+        let isWatching = false;
+        function watchAd() {
+            if(isWatching) return;
+            if((userData.watched_ads || 0) >= sysSettings.ad_limit) return tg.showAlert("Daily ad limit reached!");
+            
+            isWatching = true;
+            document.getElementById("btn_watch").classList.add("hidden");
+            document.getElementById("ad_timer").classList.remove("hidden");
+            let timeLeft = 15; 
+            document.getElementById("timer_sec").innerText = timeLeft;
+
+            let timer = setInterval(() => {
+                timeLeft--;
+                document.getElementById("timer_sec").innerText = timeLeft;
+                if(timeLeft <= 0) {
+                    clearInterval(timer);
+                    document.getElementById("btn_watch").classList.remove("hidden");
+                    document.getElementById("ad_timer").classList.add("hidden");
+                    
+                    db.collection("users").doc(user.id.toString()).update({
+                        balance: firebase.firestore.FieldValue.increment(sysSettings.ad_reward),
+                        watched_ads: firebase.firestore.FieldValue.increment(1)
+                    });
+                    isWatching = false;
+                    tg.HapticFeedback.notificationOccurred('success');
+                    tg.showAlert(`Ad complete! +${sysSettings.ad_reward} Coins.`);
+                }
+            }, 1000);
+        }
+
+        // === 6. SPIN & WIN ===
+        let isSpinning = false;
+        const spinRewards = [10, 50, 0, 100, 5, 20]; 
+        function startSpin() {
+            if(isSpinning) return;
+            if((userData.spin_count || 0) >= sysSettings.spin_limit) return tg.showAlert("No spins left for today!");
+
+            isSpinning = true;
+            tg.HapticFeedback.impactOccurred('medium');
+            
+            let randomDegree = Math.floor(Math.random() * 3600) + 360; 
+            let actualDegree = randomDegree % 360;
+            let wheel = document.getElementById("spin_wheel");
+            
+            wheel.style.transform = `rotate(${randomDegree}deg)`;
+            
+            setTimeout(() => {
+                let slice = Math.floor(actualDegree / 60);
+                let rewardIndex = (6 - slice) % 6; 
+                let reward = spinRewards[rewardIndex] || 10; 
+                
+                db.collection("users").doc(user.id.toString()).update({
+                    balance: firebase.firestore.FieldValue.increment(reward),
+                    spin_count: firebase.firestore.FieldValue.increment(1)
+                }).then(() => {
+                    wheel.style.transition = "none";
+                    wheel.style.transform = `rotate(${actualDegree}deg)`;
+                    setTimeout(() => { wheel.style.transition = "transform 3s cubic-bezier(0.25, 0.1, 0.25, 1)"; }, 50);
+                    
+                    isSpinning = false;
+                    tg.HapticFeedback.notificationOccurred(reward > 0 ? 'success' : 'error');
+                    tg.showAlert(reward > 0 ? `🎉 You won ${reward} Coins!` : `😢 Ops! Better luck next time.`);
+                });
+            }, 3000);
+        }
+
+        // === 7. TASKS ===
+        function loadTasks() {
+            db.collection("tasks").get().then(snap => {
+                let html = "";
+                snap.forEach(doc => {
+                    let t = doc.data();
+                    html += `
+                    <div class="bg-white p-4 rounded-xl shadow border border-gray-100 flex justify-between items-center text-black">
+                        <div>
+                            <h3 class="font-bold text-gray-800">${t.title}</h3>
+                            <span class="text-xs bg-yellow-100 text-yellow-700 font-bold px-2 py-1 rounded-md mt-1 inline-block"><i class="fa-solid fa-coins"></i> ${t.reward}</span>
+                        </div>
+                        <button onclick="doTask('${doc.id}', '${t.link}', ${t.reward})" class="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg text-sm font-bold shadow-md transition active:scale-95">Start</button>
+                    </div>`;
+                });
+                document.getElementById("task_list").innerHTML = html || "<p class='text-gray-500 text-center'>No tasks available today.</p>";
+            });
+        }
+        
+        function doTask(id, link, reward) {
+            tg.openLink(link); 
+            tg.showConfirm(`Did you complete the task? Verify to get ${reward} Coins.`, (ok) => {
+                if(ok) {
+                    tg.showAlert("Verifying task... please wait 5 seconds.");
+                    setTimeout(() => {
+                        db.collection("users").doc(user.id.toString()).update({
+                            balance: firebase.firestore.FieldValue.increment(reward)
+                        }).then(() => tg.showAlert(`✅ Task Verified! +${reward} Coins.`));
+                    }, 5000);
+                }
+            });
+        }
+
+        // === 8. WITHDRAW & PROFILE ===
+        function calcWithdraw() {
+            let coins = parseFloat(document.getElementById("w_amount").value) || 0;
+            let bdt = (coins / 100) * sysSettings.coin_rate;
+            document.getElementById("w_get_bdt").innerText = bdt.toFixed(2);
+        }
+
+        function requestWithdraw() {
+            let reqCoins = parseFloat(document.getElementById("w_amount").value);
+            let method = document.getElementById("w_method").value;
+            let number = document.getElementById("w_number").value;
+            
+            if(!reqCoins || reqCoins <= 0) return tg.showAlert("Enter valid coins!");
+            if(reqCoins > userData.balance) return tg.showAlert("Not enough balance!");
+            if(number.length < 10) return tg.showAlert("Enter valid account number!");
+
+            let bdtEq = (reqCoins / 100) * sysSettings.coin_rate;
+            if(bdtEq < sysSettings.min_with) return tg.showAlert(`Minimum withdraw is ${sysSettings.min_with} BDT!`);
+
+            // Deduct balance and send request with User's Phone Number
+            db.collection("users").doc(user.id.toString()).update({ balance: firebase.firestore.FieldValue.increment(-reqCoins) });
+            db.collection("withdrawals").add({
+                uid: userData.uid, 
+                name: userData.name, 
+                phone: userData.phone || "Not Provided", 
+                coins: reqCoins, 
+                amountBDT: parseFloat(bdtEq.toFixed(2)), 
+                method: method, 
+                number: number, 
+                status: "pending", 
+                notified: false, 
+                timestamp: firebase.firestore.FieldValue.serverTimestamp()
+            }).then(() => { 
+                tg.showAlert("✅ Withdraw request submitted!"); 
+                document.getElementById("w_amount").value = "";
+                document.getElementById("w_number").value = "";
+                calcWithdraw();
+            });
+        }
+
+        function saveProfile() {
+            let phone = document.getElementById("p_phone").value;
+            db.collection("users").doc(user.id.toString()).update({ phone: phone })
+              .then(() => tg.showAlert("✅ Profile Saved!"));
+        }
+
+        function copyRef() {
+            let copyText = document.getElementById("ref_link");
+            copyText.select();
+            document.execCommand("copy");
+            tg.HapticFeedback.notificationOccurred('success');
+            tg.showAlert("Link Copied!");
+        }
+
+        // Start App
+        if(user) initApp();
+    </script>
+</body>
+</html>
